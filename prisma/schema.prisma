@@ -1,0 +1,158 @@
+generator client {
+  provider = "prisma-client-js" // Thêm "-js" vào sau
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model ai_article_translations {
+  article_id  String      @db.Uuid
+  language_id Int
+  title       String      @db.VarChar(255)
+  summary     Json?
+  content     String
+  slug        String      @unique @db.VarChar(255)
+  embedding   Float[]
+  ai_articles ai_articles @relation(fields: [article_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  languages   languages   @relation(fields: [language_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([article_id, language_id])
+}
+
+model ai_articles {
+  id                      String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  cluster_id              String?                   @db.Uuid
+  category_id             Int?
+  thumbnail_url           String?
+  status                  String?                   @default("draft") @db.VarChar(20)
+  approved_by             String?                   @db.Uuid
+  published_at            DateTime?                 @db.Timestamptz(6)
+  created_at              DateTime?                 @default(now()) @db.Timestamptz(6)
+  ai_article_translations ai_article_translations[]
+  users                   users?                    @relation(fields: [approved_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  categories              categories?               @relation(fields: [category_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  hot_topic_clusters      hot_topic_clusters?       @relation(fields: [cluster_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  moderation_logs         moderation_logs[]
+}
+
+model categories {
+  id                    Int                     @id @default(autoincrement())
+  slug                  String                  @unique @db.VarChar(50)
+  icon_url              String?                 @db.VarChar(255)
+  display_order         Int?                    @default(0)
+  ai_articles           ai_articles[]
+  category_translations category_translations[]
+  hot_topic_clusters    hot_topic_clusters[]
+}
+
+model category_translations {
+  category_id Int
+  language_id Int
+  name        String     @db.VarChar(100)
+  categories  categories @relation(fields: [category_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  languages   languages  @relation(fields: [language_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([category_id, language_id])
+}
+
+model cluster_articles {
+  cluster_id         String             @db.Uuid
+  raw_article_id     String             @db.Uuid
+  hot_topic_clusters hot_topic_clusters @relation(fields: [cluster_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  raw_articles       raw_articles       @relation(fields: [raw_article_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([cluster_id, raw_article_id])
+}
+
+model hot_topic_clusters {
+  id               String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  category_id      Int?
+  embedding        Float[]
+  hotness_score    Decimal?           @default(0) @db.Decimal(10, 2)
+  status           String?            @default("pending") @db.VarChar(20)
+  created_at       DateTime?          @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime?          @default(now()) @db.Timestamptz(6)
+  ai_articles      ai_articles[]
+  cluster_articles cluster_articles[]
+  categories       categories?        @relation(fields: [category_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model languages {
+  id                      Int                       @id @default(autoincrement())
+  code                    String                    @unique @db.VarChar(5)
+  name                    String                    @db.VarChar(50)
+  is_default              Boolean?                  @default(false)
+  ai_article_translations ai_article_translations[]
+  category_translations   category_translations[]
+  news_sources            news_sources[]
+}
+
+model moderation_logs {
+  id          String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  article_id  String?      @db.Uuid
+  user_id     String?      @db.Uuid
+  action      String?      @db.VarChar(20)
+  note        String?
+  created_at  DateTime?    @default(now()) @db.Timestamptz(6)
+  ai_articles ai_articles? @relation(fields: [article_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users       users?       @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model news_sources {
+  id           Int            @id @default(autoincrement())
+  name         String         @db.VarChar(100)
+  base_url     String
+  trust_score  Int?           @default(50)
+  language_id  Int?
+  languages    languages?     @relation(fields: [language_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  raw_articles raw_articles[]
+}
+
+model raw_articles {
+  id               String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  source_id        Int?
+  original_url     String             @unique
+  original_title   String
+  original_content String?
+  embedding        Float[]
+  published_at     DateTime?          @db.Timestamptz(6)
+  created_at       DateTime?          @default(now()) @db.Timestamptz(6)
+  cluster_articles cluster_articles[]
+  news_sources     news_sources?      @relation(fields: [source_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model refresh_tokens {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id    String?   @db.Uuid
+  token      String    @unique
+  expires_at DateTime  @db.Timestamptz(6)
+  created_at DateTime? @default(now()) @db.Timestamptz(6)
+  users      users?    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+model user_accounts {
+  id                  String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id             String? @db.Uuid
+  provider            String  @db.VarChar(50)
+  provider_account_id String  @db.VarChar(255)
+  password_hash       String?
+  users               users?  @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([provider, provider_account_id], map: "user_accounts_provider_provider_account_id_idx")
+}
+
+model users {
+  id              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email           String?           @unique @db.VarChar(255)
+  full_name       String?           @db.VarChar(100)
+  avatar_url      String?
+  role            String?           @default("editor") @db.VarChar(20)
+  is_active       Boolean?          @default(true)
+  created_at      DateTime?         @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime?         @default(now()) @db.Timestamptz(6)
+  ai_articles     ai_articles[]
+  moderation_logs moderation_logs[]
+  refresh_tokens  refresh_tokens[]
+  user_accounts   user_accounts[]
+}
